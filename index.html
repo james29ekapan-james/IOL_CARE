@@ -490,13 +490,26 @@
    var policy=document.permissionsPolicy||document.featurePolicy;
    var cameraAllowed=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)
     &&(!policy||typeof policy.allowsFeature!=='function'||policy.allowsFeature('camera'));
-   $('scanLive').hidden=!cameraAllowed;
+   $('scanLive').disabled=!cameraAllowed;
    $('scanStop').hidden=true;
    $('scanOptions').disabled=false;
    $('scanStatus').textContent=cameraAllowed
     ? 'เล็งกล้องให้เห็นบาร์โค้ดทั้งชิ้น หรือใช้รูปที่ถ่ายไว้'
-    : 'ใช้กล้องโทรศัพท์ผ่านปุ่ม “ถ่ายรูปสแกน” หรือเลือกรูปบาร์โค้ด';
+    : 'หน้านี้เปิดกล้องสดไม่ได้ ให้เปิดลิงก์ GitHub ใน Chrome หรือ Safari หรือเลือก “ถ่ายรูปสแกน”';
    $('scanDialog').showModal();
+  }
+  function cameraErrorMessage(error){
+   var reason=String(error && error.name || '')+' '+String(error || '');
+   if(/NotAllowedError|PermissionDeniedError|denied|SecurityError/i.test(reason)){
+    return 'กรุณาอนุญาตให้เว็บไซต์ใช้กล้องในการตั้งค่าเบราว์เซอร์ แล้วกด “เปิดกล้องสด” อีกครั้ง';
+   }
+   if(/NotReadableError|TrackStartError|AbortError|in use/i.test(reason)){
+    return 'กล้องอาจกำลังถูกใช้งาน ให้ปิดแอปหรือแท็บอื่นที่ใช้กล้อง แล้วลองอีกครั้ง';
+   }
+   if(/NotFoundError|DevicesNotFoundError|OverconstrainedError/i.test(reason)){
+    return 'ไม่พบกล้องที่ใช้งานได้ กรุณาตรวจการเชื่อมต่อกล้องหรือเลือก “ถ่ายรูปสแกน”';
+   }
+   return 'เปิดกล้องสดไม่ได้ ลองเปิดอีกครั้ง หรือเลือก “ถ่ายรูปสแกน”';
   }
   async function disposeScanReader(scan){
    if(!scan.reader)return;
@@ -548,7 +561,8 @@
      var result=await scan.pending;
      acceptScan(scan,result.decodedText);
     }else{
-     scan.pending=reader.start({facingMode:{ideal:'environment'}},{fps:8},function(text){
+     // html5-qrcode 2.3.8 รับ facingMode แบบข้อความสำหรับเลือกกล้องหลัง
+     scan.pending=reader.start({facingMode:'environment'},{fps:8},function(text){
       acceptScan(scan,text);
      },function(){});
      await scan.pending;
@@ -562,7 +576,7 @@
     if(activeScan===scan){
      $('scanStatus').textContent=!scan.area?error.message:file
       ? 'อ่านรูปนี้ไม่ได้ ลองถ่ายใหม่ให้ชัดและเห็นบาร์โค้ดทั้งชิ้น'
-      : 'เปิดกล้องสดไม่ได้ กรุณาใช้ปุ่ม “ถ่ายรูปสแกน” หรือเลือกรูป';
+      : cameraErrorMessage(error);
     }
    }
    await finishScanAttempt(scan);
