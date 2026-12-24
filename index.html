@@ -2,6 +2,9 @@
 <html lang="th">
 <head>
  <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <meta name="referrer" content="no-referrer">
+ <title>ระบบสต๊อกเลนส์แก้วตาเทียม | โรงพยาบาลชุมแสง</title>
  <meta name="color-scheme" content="light">
  <link rel="preconnect" href="https://fonts.googleapis.com">
  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -122,7 +125,7 @@
      <button class="btn btn-primary btn-block" type="submit">เข้าสู่ระบบ</button>
     </form>
     <p class="login-foot">เพื่อความปลอดภัย ระบบจะออกจากระบบเมื่อไม่มีการใช้งาน 30 นาที<br>ห้ามใช้บัญชีร่วมกันหรือเปิดเผยรหัสผ่าน</p>
-    <p id="wrongHostNotice" class="notice" hidden>กรุณาเข้าผ่านลิงก์ Web app ที่ลงท้ายด้วย /exec จากผู้ดูแลระบบ</p>
+
    </div>
   </main>
  </div>
@@ -281,7 +284,7 @@
 
  <script>
   'use strict';
-  var state={token:sessionStorage.getItem('iol_session')||'',user:null,inventory:[],users:[],summary:{},queue:[],reports:[]};
+  var state={token:'',user:null,inventory:[],users:[],summary:{},queue:[],reports:[]};
   var titles={dashboard:'ภาพรวมสต๊อก',inventory:'คลังเลนส์',receive:'รับเลนส์เข้าสต๊อก',issue:'เบิกเลนส์',reports:'รายงานการเบิก',users:'จัดการผู้ใช้งาน'};
   var toastTimer;
   var activeScan, decoderPromise, readerSequence=0;
@@ -292,11 +295,29 @@
   function setLoading(show){$('loading').hidden=!show}
   function toast(message,error){var el=$('toast');clearTimeout(toastTimer);el.textContent=message;el.className='toast'+(error?' error':'');el.hidden=false;toastTimer=setTimeout(function(){el.hidden=true},5000)}
   function errorText(error){return String(error&&error.message?error.message:error||'เกิดข้อผิดพลาด').replace(/^Exception:\s*/,'')}
-  function server(name,args){
-   return new Promise(function(resolve,reject){
-    var runner=google.script.run.withSuccessHandler(resolve).withFailureHandler(function(e){reject(new Error(errorText(e)))});
-    runner[name].apply(runner,args||[]);
-   });
+  // หน้า GitHub ใช้ HTTPS POST และเก็บรหัสผ่านกับข้อมูลผู้ป่วยไว้นอก URL
+  var webAppUrl = 'https://script.google.com/macros/s/AKfycbzcogiMpuvwn3Kdg8aTwDj9Je5Jt_lp7CpY5zfSR-6yZLUlw9oNgtgkOjotu75aGA9n/exec';
+  async function server(name, args) {
+   var response;
+   try {
+    var result = await fetch(webAppUrl, {
+     method: 'POST',
+     headers: {'Content-Type': 'text/plain;charset=UTF-8'},
+     body: JSON.stringify({action: name, args: args}),
+     credentials: 'omit',
+     redirect: 'follow',
+     cache: 'no-store',
+     referrerPolicy: 'no-referrer'
+    });
+    if (!result.ok) throw new Error();
+    response = await result.json();
+   } catch (error) {
+    throw new Error('เชื่อมต่อเว็บแอปไม่ได้ กรุณาตรวจอินเทอร์เน็ตหรือแจ้งผู้ดูแลให้ตรวจการเผยแพร่ Apps Script');
+   }
+   if (!response || response.ok !== true) {
+    throw new Error(response && response.error || 'ระบบตอบกลับไม่ถูกต้อง');
+   }
+   return response.result;
   }
   async function run(name,args,options){
    options=options||{};if(options.loading!==false)setLoading(true);
@@ -307,7 +328,7 @@
     throw error;
    }finally{if(options.loading!==false)setLoading(false)}
   }
-  function clearSession(){state.token='';state.user=null;state.inventory=[];state.users=[];state.reports=[];sessionStorage.removeItem('iol_session')}
+  function clearSession(){state.token='';state.user=null;state.inventory=[];state.users=[];state.reports=[];$('loginPassword').value=''}
   function showLogin(){closeScan();$('appView').hidden=true;$('loginView').hidden=false;$('loginPassword').value='';setTimeout(function(){$('loginUsername').focus()},80)}
   function showApp(){
    $('loginView').hidden=true;$('appView').hidden=false;
@@ -601,7 +622,7 @@
    e.preventDefault();
    try{
     var result=await run('login',[$('loginUsername').value,$('loginPassword').value]);
-    state.token=result.token;sessionStorage.setItem('iol_session',state.token);await bootstrap();
+    state.token=result.token;$('loginPassword').value='';await bootstrap();
    }catch(_){}
   });
   document.querySelectorAll('[data-toggle-password]').forEach(function(btn){btn.addEventListener('click',function(){var input=$(btn.dataset.togglePassword);input.type=input.type==='password'?'text':'password';btn.textContent=input.type==='password'?'แสดง':'ซ่อน'})});
@@ -682,14 +703,9 @@
 
   (function init(){
    var logoSource=document.querySelector('.brand-logo').src;document.querySelectorAll('[data-logo]').forEach(function(img){img.src=logoSource});
-   if(!window.google||!window.google.script||!window.google.script.run){
-    $('loginForm').hidden=true;
-    $('wrongHostNotice').hidden=false;
-    return;
-   }
    var today=new Date(),from=new Date();from.setDate(today.getDate()-30);
    $('issueDate').value=today.toISOString().slice(0,10);$('reportTo').value=today.toISOString().slice(0,10);$('reportFrom').value=from.toISOString().slice(0,10);
-   if(state.token)bootstrap().catch(function(){clearSession();showLogin()});else showLogin();
+   showLogin();
   })();
  </script>
 </body>
